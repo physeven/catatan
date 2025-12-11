@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aplikasi Keuangan</title>
+
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      background: #f4f6f9;
+    }
+    h1, h2 {
+      text-align: center;
+    }
+    .form-container {
+      background: #fff;
+      padding: 15px;
+      margin: 15px auto;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      max-width: 400px;
+    }
+    label {
+      display: block;
+      margin-top: 8px;
+    }
+    input, button {
+      padding: 8px;
+      margin-top: 5px;
+      width: 100%;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+    }
+    button {
+      background: #007bff;
+      color: white;
+      border: none;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button:hover {
+      background: #0056b3;
+    }
+    .summary {
+      background: #fff;
+      padding: 15px;
+      margin: 15px auto;
+      border-radius: 8px;
+      max-width: 400px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    .btn-laporan {
+      display: block;
+      width: 100%;
+      background-color: #0059d6;
+      color: white;
+      text-align: center;
+      padding: 12px;
+      border-radius: 5px;
+      text-decoration: none;
+      font-weight: bold;
+    }
+    .btn-laporan:hover {
+      background-color: #0045a8;
+    }
+    .chart-container {
+      background: #fff;
+      padding: 15px;
+      margin: 20px auto;
+      border-radius: 8px;
+      max-width: 600px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Aplikasi Keuangan</h1>
+
+  <!-- Input Gaji -->
+  <div class="form-container">
+    <h2>Input Gaji</h2>
+    <label>Nominal Gaji:</label>
+    <input type="number" id="gajiNominal" placeholder="Masukkan nominal gaji">
+    <label>Tanggal:</label>
+    <input type="date" id="gajiTanggal">
+    <button onclick="simpanGaji()">Simpan Gaji</button>
+  </div>
+
+  <!-- Input Pengeluaran -->
+  <div class="form-container">
+    <h2>Input Pengeluaran</h2>
+    <label>Nominal:</label>
+    <input type="number" id="pengeluaranNominal" placeholder="Masukkan nominal pengeluaran">
+    <label>Tanggal:</label>
+    <input type="date" id="pengeluaranTanggal">
+    <label>Keterangan:</label>
+    <input type="text" id="pengeluaranKet" placeholder="Contoh: Makan, Transport">
+    <button onclick="simpanPengeluaran()">Simpan Pengeluaran</button>
+  </div>
+
+  <!-- Input Tabungan -->
+  <div class="form-container">
+    <h2>Input Tabungan</h2>
+    <label>Nominal:</label>
+    <input type="number" id="tabunganNominal" placeholder="Masukkan nominal tabungan">
+    <label>Tanggal:</label>
+    <input type="date" id="tabunganTanggal">
+    <button onclick="simpanTabungan()">Simpan Tabungan</button>
+  </div>
+
+  <!-- Ringkasan -->
+  <div class="summary">
+    <h2>Ringkasan</h2>
+    <p>Total Gaji: <span id="totalGaji">Rp0</span></p>
+    <p>Total Pengeluaran: <span id="totalPengeluaran">Rp0</span></p>
+    <p>Total Tabungan: <span id="totalTabungan">Rp0</span></p>
+
+    <!-- Sisa Gaji Baru -->
+    <p><b>Sisa Gaji: <span id="sisaGaji">Rp0</span></b></p>
+  </div>
+
+  <div style="text-align: center; margin-top: 20px;">
+    <a href="laporan.html" target="_blank" class="btn-laporan">Lihat Laporan</a>
+  </div>
+
+  <!-- Grafik Pengeluaran -->
+  <div class="chart-container">
+    <h2 style="text-align:center;">Grafik Pengeluaran</h2>
+    <canvas id="chartPengeluaran"></canvas>
+  </div>
+
+  <script>
+    function formatRupiah(angka) {
+      return "Rp" + angka.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    }
+
+    function swalError(pesan) {
+      Swal.fire({
+        icon: "error",
+        title: "Oops!",
+        text: pesan,
+        confirmButtonColor: "#d33"
+      });
+    }
+
+    function swalSuccess(pesan) {
+      Swal.fire({
+        icon: "success",
+        title: "Berhasil!",
+        text: pesan,
+        confirmButtonColor: "#28a745"
+      });
+    }
+
+    function simpanGaji() {
+      let nominal = document.getElementById("gajiNominal").value;
+      let tanggal = document.getElementById("gajiTanggal").value;
+
+      if (!nominal || !tanggal) {
+        swalError("Isi nominal dan tanggal gaji!");
+        return;
+      }
+
+      let gaji = JSON.parse(localStorage.getItem("gaji")) || [];
+      gaji.push({ nominal: parseInt(nominal), tanggal });
+      localStorage.setItem("gaji", JSON.stringify(gaji));
+
+      swalSuccess("Gaji berhasil disimpan!");
+      updateRingkasan();
+    }
+
+    function simpanPengeluaran() {
+      let nominal = document.getElementById("pengeluaranNominal").value;
+      let tanggal = document.getElementById("pengeluaranTanggal").value;
+      let ket = document.getElementById("pengeluaranKet").value;
+
+      if (!nominal || !tanggal || !ket) {
+        swalError("Isi semua data pengeluaran!");
+        return;
+      }
+
+      let pengeluaran = JSON.parse(localStorage.getItem("pengeluaran")) || [];
+      pengeluaran.push({ nominal: parseInt(nominal), tanggal, keterangan: ket });
+      localStorage.setItem("pengeluaran", JSON.stringify(pengeluaran));
+
+      swalSuccess("Pengeluaran berhasil disimpan!");
+      updateRingkasan();
+      updateGrafik();
+    }
+
+    function simpanTabungan() {
+      let nominal = document.getElementById("tabunganNominal").value;
+      let tanggal = document.getElementById("tabunganTanggal").value;
+
+      if (!nominal || !tanggal) {
+        swalError("Isi nominal dan tanggal tabungan!");
+        return;
+      }
+
+      let tabungan = JSON.parse(localStorage.getItem("tabungan")) || [];
+      tabungan.push({ nominal: parseInt(nominal), tanggal });
+      localStorage.setItem("tabungan", JSON.stringify(tabungan));
+
+      swalSuccess("Tabungan berhasil disimpan!");
+      updateRingkasan();
+    }
+
+    function updateRingkasan() {
+      let gaji = JSON.parse(localStorage.getItem("gaji")) || [];
+      let pengeluaran = JSON.parse(localStorage.getItem("pengeluaran")) || [];
+      let tabungan = JSON.parse(localStorage.getItem("tabungan")) || [];
+
+      let totalGaji = gaji.reduce((sum, g) => sum + g.nominal, 0);
+      let totalPengeluaran = pengeluaran.reduce((sum, p) => sum + p.nominal, 0);
+      let totalTabungan = tabungan.reduce((sum, t) => sum + t.nominal, 0);
+
+      let sisa = totalGaji - totalPengeluaran - totalTabungan;
+
+      document.getElementById("totalGaji").innerText = formatRupiah(totalGaji);
+      document.getElementById("totalPengeluaran").innerText = formatRupiah(totalPengeluaran);
+      document.getElementById("totalTabungan").innerText = formatRupiah(totalTabungan);
+      document.getElementById("sisaGaji").innerText = formatRupiah(sisa);
+    }
+
+    let chart;
+
+    function updateGrafik() {
+      let pengeluaran = JSON.parse(localStorage.getItem("pengeluaran")) || [];
+
+      let group = {};
+
+      pengeluaran.forEach(p => {
+        if (!group[p.tanggal]) group[p.tanggal] = 0;
+        group[p.tanggal] += p.nominal;
+      });
+
+      let labels = Object.keys(group);
+      let data = Object.values(group);
+
+      if (chart) chart.destroy();
+
+      let ctx = document.getElementById("chartPengeluaran");
+
+      chart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: labels,
+          datasets: [{
+            label: "Pengeluaran",
+            data: data,
+          }]
+        }
+      });
+    }
+
+    updateRingkasan();
+    updateGrafik();
+  </script>
+
+</body>
+</html>
