@@ -4,27 +4,61 @@
   <meta charset="utf-8" />
   <title>Laporan Pengeluaran & Tabungan</title>
   <meta name="viewport" content="width=device-width,initial-scale=1" />
+
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
   <style>
     body { font-family: Arial, sans-serif; margin:20px; color:#111 }
     h1 { text-align:center; margin-bottom:8px }
-    .summary { border:1px solid #ccc; background:#fafafa; padding:16px; margin-bottom:14px; border-radius:6px; }
+    h2 { margin-top: 22px; }
+
+    .summary {
+      border:1px solid #ccc;
+      background:#fafafa;
+      padding:16px;
+      margin-bottom:14px;
+      border-radius:6px;
+    }
     .summary p { margin:8px 0; font-size:16px; }
+
     .controls { margin:12px 0 20px; display:flex; gap:10px; flex-wrap:wrap; }
-    .btn { padding:10px 14px; border:0; border-radius:6px; cursor:pointer; font-weight:600 }
+
+    .btn {
+      padding:10px 14px;
+      border:0;
+      border-radius:6px;
+      cursor:pointer;
+      font-weight:600;
+    }
     .btn-print { background:#2e86de; color:#fff }
     .btn-reset { background:#e74c3c; color:#fff }
     .btn-back { background:#6c757d; color:#fff }
+
     table { width:100%; border-collapse:collapse; margin-top:8px }
     th, td { border:1px solid #999; padding:10px; text-align:left }
     th { background:#efefef }
     .muted { color:#666; font-size:0.95rem }
     .empty { padding:14px; color:#333 }
+
+    /* ================================
+       FIX PRINT — tabel tidak hilang
+       ================================ */
     @media print {
-      .controls, .btn { display:none }
+      .controls { display:none !important; }
+
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border: 1px solid #000 !important; }
+
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
     }
   </style>
 </head>
 <body>
+
   <h1>Laporan Pengeluaran & Tabungan</h1>
 
   <div class="summary" id="summaryBox">
@@ -42,23 +76,19 @@
   </div>
 
   <h2>Pengeluaran</h2>
-  <table aria-describedby="pengeluaran">
+  <table>
     <thead>
       <tr><th>Tanggal</th><th>Nominal</th><th>Keterangan</th></tr>
     </thead>
-    <tbody id="listPengeluaran">
-      <!-- diisi JS -->
-    </tbody>
+    <tbody id="listPengeluaran"></tbody>
   </table>
 
-  <h2 style="margin-top:22px">Tabungan</h2>
-  <table aria-describedby="tabungan">
+  <h2>Tabungan</h2>
+  <table>
     <thead>
       <tr><th>Tanggal</th><th>Nominal</th></tr>
     </thead>
-    <tbody id="listTabungan">
-      <!-- diisi JS -->
-    </tbody>
+    <tbody id="listTabungan"></tbody>
   </table>
 
 <script>
@@ -72,101 +102,113 @@ function safeParse(key) {
   try { const v = JSON.parse(s); return Array.isArray(v) ? v : []; } catch { return []; }
 }
 
-/* ---------- load data (NO sample defaults!) ---------- */
-let gaji = safeParse('gaji');            // array of {tanggal, nominal}
-let pengeluaran = safeParse('pengeluaran'); // array of {tanggal, nominal, keterangan}
-let tabungan = safeParse('tabungan');   // array of {tanggal, nominal}
+let gaji = safeParse('gaji');
+let pengeluaran = safeParse('pengeluaran');
+let tabungan = safeParse('tabungan');
 
-/* ---------- save ---------- */
 function saveAll() {
   localStorage.setItem('gaji', JSON.stringify(gaji));
   localStorage.setItem('pengeluaran', JSON.stringify(pengeluaran));
   localStorage.setItem('tabungan', JSON.stringify(tabungan));
 }
 
-/* ---------- reset (menghapus key yang dipakai dan render ulang) ---------- */
+/* ---------- FIX RESET SweetAlert2 ---------- */
 function resetData() {
-  if (!confirm('Yakin menghapus semua data (gaji, pengeluaran, tabungan)?')) return;
-  // Hapus hanya key yang kita gunakan agar tidak mengganggu data lain user
-  localStorage.removeItem('gaji');
-  localStorage.removeItem('pengeluaran');
-  localStorage.removeItem('tabungan');
+  Swal.fire({
+    title: 'Yakin Reset Semua Data?',
+    text: 'Semua data gaji, pengeluaran, dan tabungan akan dihapus permanen.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#e74c3c',
+    cancelButtonColor: '#6c757d',
+    confirmButtonText: 'Ya, hapus semua!'
+  }).then((result) => {
+    if (result.isConfirmed) {
+      localStorage.removeItem('gaji');
+      localStorage.removeItem('pengeluaran');
+      localStorage.removeItem('tabungan');
 
-  // Kosongkan variabel lokal dan render
-  gaji = []; pengeluaran = []; tabungan = [];
-  renderData();
+      gaji = [];
+      pengeluaran = [];
+      tabungan = [];
+
+      renderData();
+
+      Swal.fire({
+        icon: 'success',
+        title: 'Data berhasil direset!',
+        timer: 1400,
+        showConfirmButton: false
+      });
+    }
+  });
 }
 
-/* ---------- render ke layar ---------- */
+/* ---------- render data ---------- */
 function renderData() {
-  // TABEL PENGELUARAN
   const tPeng = document.getElementById('listPengeluaran');
   if (!pengeluaran.length) {
     tPeng.innerHTML = `<tr><td colspan="3" class="empty">Belum ada pengeluaran</td></tr>`;
   } else {
-    // urut by tanggal desc (opsional)
-    const rows = pengeluaran.slice().sort((a,b)=> (''+b.tanggal).localeCompare(a.tanggal)).map(p=>{
-      const nom = Number(p.nominal) || 0;
-      const ket = p.keterangan || '';
-      return `<tr>
-        <td>${escapeHtml(p.tanggal)}</td>
-        <td>Rp${fmt(nom)}</td>
-        <td>${escapeHtml(ket)}</td>
-      </tr>`;
-    });
-    tPeng.innerHTML = rows.join('');
+    tPeng.innerHTML = pengeluaran
+      .slice()
+      .sort((a,b)=> (''+b.tanggal).localeCompare(a.tanggal))
+      .map(p=>`
+        <tr>
+          <td>${escapeHtml(p.tanggal)}</td>
+          <td>Rp${fmt(p.nominal)}</td>
+          <td>${escapeHtml(p.keterangan || '')}</td>
+        </tr>
+      `).join('');
   }
 
-  // TABEL TABUNGAN
   const tTab = document.getElementById('listTabungan');
   if (!tabungan.length) {
     tTab.innerHTML = `<tr><td colspan="2" class="empty">Belum ada tabungan</td></tr>`;
   } else {
-    const rows = tabungan.slice().sort((a,b)=> (''+b.tanggal).localeCompare(a.tanggal)).map(t=>{
-      const nom = Number(t.nominal) || 0;
-      return `<tr>
-        <td>${escapeHtml(t.tanggal)}</td>
-        <td>Rp${fmt(nom)}</td>
-      </tr>`;
-    });
-    tTab.innerHTML = rows.join('');
+    tTab.innerHTML = tabungan
+      .slice()
+      .sort((a,b)=> (''+b.tanggal).localeCompare(a.tanggal))
+      .map(t=>`
+        <tr>
+          <td>${escapeHtml(t.tanggal)}</td>
+          <td>Rp${fmt(t.nominal)}</td>
+        </tr>
+      `).join('');
   }
 
-  // HITUNG TOTAL
   const totalGaji = gaji.reduce((s,g)=> s + (Number(g.nominal)||0), 0);
 
-  // total pengeluaran bulan ini (filter by month & year sekarang)
   const now = new Date();
   const totalPengeluaranBulanIni = pengeluaran.reduce((s,p)=>{
     const d = new Date(p.tanggal);
     if (isNaN(d)) return s;
-    if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) {
-      return s + (Number(p.nominal)||0);
-    }
-    return s;
+    return (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth())
+      ? s + (Number(p.nominal)||0)
+      : s;
   }, 0);
 
   const totalTabungan = tabungan.reduce((s,t)=> s + (Number(t.nominal)||0), 0);
 
   const sisaGaji = totalGaji - totalPengeluaranBulanIni - totalTabungan;
 
-  // masukkan ke ringkasan (format)
   document.getElementById('totalGaji').textContent = fmt(totalGaji);
   document.getElementById('totalPengeluaran').textContent = fmt(totalPengeluaranBulanIni);
   document.getElementById('totalTabungan').textContent = fmt(totalTabungan);
-  document.getElementById('sisaGaji').textContent = fmt(sisaGaji < 0 ? 0 : sisaGaji);
+  document.getElementById('sisaGaji').textContent = fmt(Math.max(sisaGaji, 0));
 
-  // Simpan perubahan ke localStorage (jika ada perubahan melalui UI nanti)
   saveAll();
 }
 
-/* simple escape untuk teks user agar aman ditampilkan */
 function escapeHtml(s='') {
-  return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  return String(s)
+    .replaceAll('&','&amp;')
+    .replaceAll('<','&lt;')
+    .replaceAll('>','&gt;');
 }
 
-/* jalankan render saat load */
 renderData();
 </script>
+
 </body>
 </html>
